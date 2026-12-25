@@ -55,7 +55,7 @@ export default async function AnalyticsPage() {
       </div>
 
       {/* Charts */}
-      <AnalyticsCharts metrics={metrics} bookings={bookings} />
+      <AnalyticsCharts providerId={user.id} metrics={metrics} bookings={bookings} />
     </div>
   );
 }

@@ -17,10 +17,12 @@ import {
   Tags,
   X,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { updateProviderDetailsAction } from '@/src/actions/provider-details';
 import { NIGERIAN_STATES } from '@/src/lib/constants/currencies';
 import {
   mergeSelectedOptions,
+  BIO_MAX_LENGTH,
   PRICE_TYPES,
   SERVICE_CATEGORIES,
   type MultiSelectOption,
@@ -28,7 +30,6 @@ import {
   type ProviderDetailsOptions,
 } from '@/src/lib/provider-details';
 import { cn } from '@/src/lib/utils';
-import type { CurrencyCode } from '@/src/lib/types';
 
 function numberString(label: string, min: number, max: number) {
   return z
@@ -41,7 +42,7 @@ function numberString(label: string, min: number, max: number) {
 }
 
 const schema = z.object({
-  bio: z.string().trim().min(30, 'Professional description must be at least 30 characters.').max(700),
+  bio: z.string().trim().min(30, 'Professional description must be at least 30 characters.').max(BIO_MAX_LENGTH),
   yearsOfExperience: numberString('Years of experience', 0, 60).refine(
     (value) => Number.isInteger(Number(value)),
     'Years of experience must be a whole number.'
@@ -209,12 +210,10 @@ function MultiSelect({
 export default function AddProviderDetailsForm({
   defaults,
   options,
-  currencyCode,
   isCompleted,
 }: {
   defaults: ProviderDetailsDefaults;
   options: ProviderDetailsOptions;
-  currencyCode: CurrencyCode;
   isCompleted: boolean;
 }) {
   const router = useRouter();
@@ -277,7 +276,8 @@ export default function AddProviderDetailsForm({
         return;
       }
 
-
+      toast.success(isCompleted ? 'Changes saved.' : 'Your profile is ready.');
+      if (!isCompleted) router.push('/dashboard');
     });
   };
 
@@ -357,7 +357,7 @@ export default function AddProviderDetailsForm({
           </Field>
 
           <Field
-            label={`Usual hourly rate (${currencyCode})`}
+            label="Usual hourly rate (₦)"
             error={errors.hourlyRate?.message}
             htmlFor="provider-hourly-rate"
           >
@@ -446,7 +446,7 @@ export default function AddProviderDetailsForm({
             </Field>
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-              <Field label={`Starting price (${currencyCode})`} error={errors.price?.message} htmlFor="service-price">
+              <Field label="Starting price (₦)" error={errors.price?.message} htmlFor="service-price">
                 <input
                   id="service-price"
                   type="number"

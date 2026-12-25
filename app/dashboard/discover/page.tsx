@@ -56,8 +56,8 @@ export default async function DiscoverPage({ searchParams }: PageProps) {
     location,
     minPrice: min,
     maxPrice: max,
-    minRating: minRating ? Number(minRating) : undefined,
-    search,
+    minRating: Number(minRating) || undefined,
+    search: search?.trim(),
   });
 
   return (

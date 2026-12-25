@@ -5,6 +5,9 @@ import { usePathname } from 'next/navigation';
 import { useState, useEffect } from 'react';
 import { MoreHorizontal, X, Settings, type LucideIcon } from 'lucide-react';
 import { cn } from '@/src/lib/utils';
+import Avatar from './shared/avatar';
+import UnreadBadge from './shared/unread-badge';
+import type { SessionUser } from '@/src/lib/types';
 
 interface MobileNavProps {
   links: {
@@ -13,18 +16,8 @@ interface MobileNavProps {
     icon: LucideIcon;
     exact: boolean;
   }[];
-  user: {
-    name: string;
-    email: string;
-  };
+  user: Pick<SessionUser, 'name' | 'email' | 'avatar'>;
 }
-
-const initials = (name: string) =>
-  name
-    .split(' ')
-    .map((n) => n[0])
-    .join('')
-    .toUpperCase();
 
 export default function MobileBottomNav({ links, user }: MobileNavProps) {
   const pathname = usePathname();
@@ -65,12 +58,13 @@ export default function MobileBottomNav({ links, user }: MobileNavProps) {
                 key={href}
                 href={href}
                 className={cn(
-                  'flex flex-col items-center justify-center text-xs',
+                  'relative flex flex-col items-center justify-center text-xs',
                   active ? 'text-orange-600' : 'text-[var(--dash-text-muted)]'
                 )}
               >
                 <Icon size={20} />
                 <span className="mt-1">{label}</span>
+                <UnreadBadge href={href} className="absolute -top-1 right-0" />
               </Link>
             );
           })}
@@ -78,10 +72,13 @@ export default function MobileBottomNav({ links, user }: MobileNavProps) {
           {overflowLinks.length > 0 && (
             <button
               onClick={() => setOpen((v) => !v)}
-              className="flex flex-col items-center justify-center text-xs text-[var(--dash-text-muted)]"
+              className="relative flex flex-col items-center justify-center text-xs text-[var(--dash-text-muted)]"
             >
               <MoreHorizontal size={20} />
               <span className="mt-1">More</span>
+              {overflowLinks.map(({ href }) => (
+                <UnreadBadge key={href} href={href} className="absolute -right-2 -top-1" />
+              ))}
             </button>
           )}
         </div>
@@ -127,6 +124,7 @@ export default function MobileBottomNav({ links, user }: MobileNavProps) {
                     >
                       <Icon size={20} className="flex-shrink-0" />
                       <span>{label}</span>
+                      <UnreadBadge href={href} className="ml-auto" />
                     </Link>
                   );
                 })}
@@ -147,9 +145,11 @@ export default function MobileBottomNav({ links, user }: MobileNavProps) {
               </Link>
 
               <div className="flex items-center gap-3 border-t border-[var(--dash-sidebar-border)] pt-4">
-                <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-orange-100 text-xs font-bold text-orange-600 dark:bg-orange-950/40">
-                  {initials(user.name)}
-                </div>
+                <Avatar
+                  name={user.name}
+                  src={user.avatar}
+                  className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-orange-100 text-xs font-bold text-orange-600 dark:bg-orange-950/40"
+                />
 
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium text-[var(--dash-text)]">{user.name}</p>

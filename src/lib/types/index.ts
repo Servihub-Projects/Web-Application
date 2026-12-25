@@ -5,6 +5,7 @@ export type BookingStatus =
   | 'PENDING' // client → provider: hire request awaiting the provider's response
   | 'ACCEPTED'
   | 'IN_PROGRESS'
+  | 'COMPLETED_PENDING_CONFIRMATION'
   | 'COMPLETED'
   | 'DECLINED' // provider declined a hire request, or client rejected a proposal
   | 'CANCELLED'
@@ -34,6 +35,8 @@ export type NotificationType =
   | 'BOOKING_ACCEPTED'
   | 'BOOKING_DECLINED'
   | 'BOOKING_COMPLETED'
+  | 'BOOKING_UPDATE'
+  | 'BOOKING_DISPUTED'
   | 'NEW_MESSAGE'
   | 'JOB_REVIEW'
   | 'SYSTEM';
@@ -133,45 +136,59 @@ export interface Booking {
   startDate: string;
   completionDate?: string;
   cancelledAt?: string;
-  createdAt: string;
-}
-
-export interface Conversation {
-  id: string;
-  participants: [string, string];
-  bookingId?: string;
-  jobRequestId?: string;
-  lastMessage: string;
-  lastMessageAt: string;
-  unreadCount: Record<string, number>;
+  cancelledReason?: string;
+  /** Earliest day the booking completes by itself, while it awaits the client's confirmation. */
+  autoCompletesAt?: string;
+  disputedAt?: string;
+  disputeReason?: string;
   createdAt: string;
 }
 
 export interface MessageAttachment {
-  id: string;
   name: string;
   mimeType: string;
   size: number;
-  /** Preview or download URL (object URL locally, CDN when wired server-side). */
   url: string;
 }
 
-export type MessageUploadStatus = 'uploading' | 'success' | 'error';
-
 export interface Message {
   id: string;
-  conversationId: string;
   senderId: string;
-  receiverId: string;
   content: string;
-  type: 'TEXT' | 'IMAGE' | 'FILE' | 'SYSTEM';
   isRead: boolean;
   createdAt: string;
+  /** Title of the booking this message is about, if the sender chose one. */
+  bookingTitle?: string;
   attachment?: MessageAttachment;
-  uploadStatus?: MessageUploadStatus;
-  uploadError?: string;
-  /** Set only client-side when simulating uploads so Retry can replay the upload. */
-  localFile?: File;
+}
+
+export interface MessagePage {
+  messages: Message[];
+  hasMore: boolean;
+}
+
+export type ChatPartner = Pick<User, 'id' | 'name' | 'avatar' | 'role'>;
+
+export interface ConversationSummary {
+  id: string;
+  otherUser: ChatPartner;
+  lastMessage: string;
+  lastMessageAt: string;
+  unreadCount: number;
+}
+
+export interface Chat extends MessagePage {
+  /** Null until the first message is sent. */
+  conversationId: string | null;
+  otherUser: ChatPartner;
+  bookings: { id: string; title: string }[];
+  /** The booking new messages are about, unless the user picks another. */
+  bookingId: string | null;
+}
+
+export interface Inbox {
+  notifications: Notification[];
+  unreadMessages: number;
 }
 
 export interface Notification {
@@ -195,8 +212,9 @@ export interface JobRequest {
   budgetMax: number;
   location: string;
   urgency: JobUrgency;
-  status: 'OPEN' | 'ASSIGNED' | 'CLOSED';
+  status: 'OPEN' | 'ASSIGNED' | 'COMPLETED' | 'CLOSED';
   createdAt: string;
+  updatedAt: string;
 }
 
 export interface DashboardMetrics {
@@ -225,10 +243,44 @@ export interface SessionUser {
   providerDetailsCompleted?: boolean;
 }
 
-export interface CompleteJobResult {
-  success: boolean;
-  error?: string;
-  updatedBooking?: Booking;
+export interface UploadedImage {
+  id: string;
+  url?: string;
+}
+
+export interface PortfolioProject {
+  id: string;
+  title: string;
+  description: string;
+  category: ServiceCategory | null;
+  location: string | null;
+  completedOn: string | null;
+  images: (UploadedImage & { altText: string | null })[];
+}
+
+export interface ProviderReview {
+  id: string;
+  rating: number;
+  comment: string | null;
+  reviewer: string;
+  createdAt: string;
+}
+
+export interface PublicProvider {
+  id: string;
+  name: string;
+  avatar?: string;
+  bio: string | null;
+  yearsOfExperience: number | null;
+  hourlyRate: number | null;
+  skills: string[];
+  location: string | null;
+  isVerified: boolean;
+  rating: number | null;
+  reviewCount: number;
+  createdAt: string;
+  services: Pick<Service, 'id' | 'title' | 'description' | 'category' | 'price' | 'priceType'>[];
+  projects: PortfolioProject[];
 }
 
 export interface ServiceWithProvider extends Service {
@@ -239,20 +291,36 @@ export interface ServiceWithProvider extends Service {
 export interface BookingWithDetails extends Booking {
   service: Pick<Service, 'id' | 'title' | 'category'>;
   client?: Pick<User, 'id' | 'name' | 'avatar'>;
-  provider?: Pick<User, 'id' | 'name' | 'avatar' | 'rating'>;
+  provider?: Pick<User, 'id' | 'name' | 'avatar' | 'rating' | 'reviewCount' | 'isVerified'> & {
+    yearsOfExperience: number | null;
+  };
+  /** Stars the client gave, once reviewed. */
+  reviewRating?: number;
   /** Title of the originating job request, when this booking is a proposal. */
   jobRequestTitle?: string;
 }
 
+export interface DisputedBooking extends BookingWithDetails {
+  clientEmail: string;
+  providerEmail: string;
+  /** What the client asked for: the job's description, or the direct hire request. */
+  requestedWork: string;
+  /** Only messages the client or provider labelled as about this booking. */
+  messages: Message[];
+}
+
 export type BookingActionResult =
-  | { success: true; bookingId: string }
+  | { success: true }
   | { success: false; error: string };
 
 export interface JobRequestWithClient extends JobRequest {
   client: Pick<User, 'id' | 'name' | 'avatar' | 'isVerified' | 'location'>;
+  /** The viewing provider's own position on this job. */
+  hasOpenProposal: boolean;
+  proposalsLeft: number;
 }
 
-export interface ConversationWithParticipants extends Conversation {
-  otherUser: Pick<User, 'id' | 'name' | 'avatar' | 'role'>;
-  messages: Message[];
+export interface ClientJob extends JobRequest {
+  proposalCount: number;
+  openProposalCount: number;
 }

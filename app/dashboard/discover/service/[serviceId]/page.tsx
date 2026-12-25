@@ -3,9 +3,10 @@ import { notFound, redirect } from 'next/navigation';
 import { Briefcase, ChevronLeft, Clock, MapPin, Star, BadgeCheck } from 'lucide-react';
 import { getCurrentUser } from '@/src/lib/auth/auth';
 import { getActiveBookingFor, getProvidersLastJob, getServiceById } from '@/src/lib/data';
-import { bookingStatusColor, bookingStatusLabel, formatDate, formatPrice, initials } from '@/src/lib/utils';
+import { bookingStatusColor, bookingStatusLabel, formatDate, formatPrice } from '@/src/lib/utils';
 import { HireHashScroll } from '@/src/components/dashboard/client/hire-hash-scroll';
 import HireProviderPanel from '@/src/components/dashboard/client/hire-provider-panel';
+import Avatar from '@/src/components/dashboard/shared/avatar';
 
 interface PageProps {
   params: Promise<{ serviceId: string }>;
@@ -25,6 +26,8 @@ export default async function DiscoverServiceDetailPage({ params }: PageProps) {
     getProvidersLastJob(provider.id),
     getActiveBookingFor(user.id, service.id),
   ]);
+  if (!service.isActive && !existingBooking) notFound();
+
   const priceLabel =
     service.priceType === 'HOURLY'
       ? `${formatPrice(service.price, user.preferredCurrency)}/hr`
@@ -46,9 +49,11 @@ export default async function DiscoverServiceDetailPage({ params }: PageProps) {
         <div className="border-b border-[var(--dash-border)] bg-[var(--dash-bg)] px-4 py-5 sm:px-6 sm:py-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex min-w-0 items-start gap-3">
-              <div className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-orange-100 to-orange-200 text-base font-bold text-orange-600 dark:from-orange-950/50 dark:to-orange-900/50">
-                {initials(provider.name)}
-              </div>
+              <Avatar
+                name={provider.name}
+                src={provider.avatar}
+                className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-orange-100 to-orange-200 text-base font-bold text-orange-600 dark:from-orange-950/50 dark:to-orange-900/50"
+              />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h1 className="text-lg font-bold text-[var(--dash-text)] sm:text-xl">{provider.name}</h1>
@@ -65,8 +70,14 @@ export default async function DiscoverServiceDetailPage({ params }: PageProps) {
                 <div className="mt-2 flex items-center gap-1 text-sm">
                   <Star size={14} className="fill-amber-400 text-amber-400" />
                   <span className="font-semibold text-[var(--dash-text)]">{provider.rating?.toFixed(1) ?? '—'}</span>
-                  <span className="text-[var(--dash-text-muted)]">({provider.reviewCount ?? 0} reviews)</span>
+                  <span className="text-[var(--dash-text-muted)]">({provider.reviewCount ?? 0} review{provider.reviewCount === 1 ? '' : 's'})</span>
                 </div>
+                <Link
+                  href={`/providers/${provider.id}`}
+                  className="mt-2 inline-block text-sm font-medium text-orange-500 hover:text-orange-600"
+                >
+                  View profile and portfolio
+                </Link>
               </div>
             </div>
             <div className="flex flex-shrink-0 flex-col items-start gap-1 sm:items-end">
@@ -116,9 +127,6 @@ export default async function DiscoverServiceDetailPage({ params }: PageProps) {
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-[var(--dash-text)]">{lastJob.serviceTitle}</p>
                   <p className="mt-0.5 text-xs text-[var(--dash-text-muted)]">{lastJob.category}</p>
-                  <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-[var(--dash-text-muted)]">
-                    {lastJob.description}
-                  </p>
                 </div>
                 <div className="flex flex-shrink-0 flex-col items-start gap-2 sm:items-end">
                   <span
@@ -134,11 +142,11 @@ export default async function DiscoverServiceDetailPage({ params }: PageProps) {
 
           <HireProviderPanel
             serviceId={service.id}
+            providerId={provider.id}
             providerName={provider.name}
             serviceTitle={service.title}
             defaultAmount={service.price}
             priceType={service.priceType}
-            currencyCode={user.preferredCurrency}
             existingBooking={existingBooking ? { id: existingBooking.id, status: existingBooking.status } : null}
           />
         </div>

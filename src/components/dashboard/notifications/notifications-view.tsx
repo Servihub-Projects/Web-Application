@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import Link from 'next/link';
 import {
   Bell,
@@ -13,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { cn, timeAgo } from '@/src/lib/utils';
+import { useNotificationList } from '@/src/hooks/useNotificationList';
 import type { Notification, NotificationType } from '@/src/lib/types';
 
 interface NotificationsViewProps {
@@ -24,27 +24,17 @@ const typeConfig: Record<NotificationType, { icon: typeof Bell; color: string }>
   BOOKING_ACCEPTED: { icon: CheckCircle2,      color: 'text-green-600 bg-green-50 dark:bg-green-950/30' },
   BOOKING_DECLINED: { icon: XCircle,           color: 'text-red-500 bg-red-50 dark:bg-red-950/30' },
   BOOKING_COMPLETED:{ icon: CheckCircle2,      color: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30' },
+  BOOKING_UPDATE:   { icon: CheckCircle2,      color: 'text-blue-600 bg-blue-50 dark:bg-blue-950/30' },
+  BOOKING_DISPUTED: { icon: XCircle,           color: 'text-rose-600 bg-rose-50 dark:bg-rose-950/30' },
   NEW_MESSAGE:      { icon: MessageSquare,     color: 'text-orange-500 bg-orange-50 dark:bg-orange-950/30' },
   JOB_REVIEW:       { icon: Star,              color: 'text-amber-500 bg-amber-50 dark:bg-amber-950/30' },
   SYSTEM:           { icon: Info,              color: 'text-gray-500 bg-gray-100 dark:bg-gray-800' },
 };
 
-export default function NotificationsView({ notifications: initial }: NotificationsViewProps) {
-  const [items, setItems] = useState(initial);
+export default function NotificationsView({ notifications }: NotificationsViewProps) {
+  const { items, markRead, markAllRead, dismiss } = useNotificationList(notifications);
 
   const unread = items.filter((n) => !n.isRead).length;
-
-  function markAllRead() {
-    setItems((prev) => prev.map((n) => ({ ...n, isRead: true })));
-  }
-
-  function markRead(id: string) {
-    setItems((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
-  }
-
-  function dismiss(id: string) {
-    setItems((prev) => prev.filter((n) => n.id !== id));
-  }
 
   if (items.length === 0) {
     return (
@@ -117,13 +107,13 @@ export default function NotificationsView({ notifications: initial }: Notificati
                     </p>
                   </>
                 )}
-                <p className="text-xs text-[var(--dash-text-muted)] mt-1.5 opacity-70">
+                <p suppressHydrationWarning className="text-xs text-[var(--dash-text-muted)] mt-1.5 opacity-70">
                   {timeAgo(notif.createdAt)}
                 </p>
               </div>
 
               {/* Actions */}
-              <div className="flex items-center gap-1 flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+              <div className="flex items-center gap-1 flex-shrink-0 transition-opacity focus-within:opacity-100 lg:opacity-0 lg:group-hover:opacity-100">
                 {!notif.isRead && (
                   <button
                     onClick={() => markRead(notif.id)}

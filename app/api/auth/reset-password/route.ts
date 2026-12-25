@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/src/lib/prisma";
+import { getClientIp, isRateLimited, RATE_LIMIT_MESSAGE } from "@/src/lib/rate-limit";
 
 function hashToken(token: string) {
   return crypto.createHash("sha256").update(token).digest("hex");
@@ -11,7 +12,7 @@ export async function POST(request: NextRequest) {
   try {
     const { token, email, password } = await request.json();
 
-    if (!token || !email || !password) {
+    if ([token, email, password].some((value) => typeof value !== "string" || !value)) {
       return NextResponse.json(
         { error: "Token, email, and new password are required." },
         { status: 400 }
@@ -25,39 +26,34 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const tokenHash = hashToken(token);
+    if (await isRateLimited("reset-ip", await getClientIp(), 20, 60)) {
+      return NextResponse.json({ error: RATE_LIMIT_MESSAGE }, { status: 429 });
+    }
 
-    const resetToken = await prisma.passwordResetToken.findUnique({
-      where: { tokenHash },
-      include: { user: true },
+    const tokenHash = hashToken(token);
+    const passwordHash = await bcrypt.hash(password, 12);
+
+    const reset = await prisma.$transaction(async (tx) => {
+      // Claiming the token and checking it in one statement stops a link being used twice at once.
+      const claimed = await tx.passwordResetToken.updateMany({
+        where: { tokenHash, used: false, expiresAt: { gt: new Date() }, user: { email } },
+        data: { used: true },
+      });
+      if (claimed.count !== 1) return false;
+
+      await tx.user.update({
+        where: { email },
+        data: { passwordHash, sessionVersion: { increment: 1 } },
+      });
+      return true;
     });
 
-    // Validate token exists, isn't used, isn't expired, and matches email
-    if (
-      !resetToken ||
-      resetToken.used ||
-      resetToken.expiresAt < new Date() ||
-      resetToken.user.email !== email
-    ) {
+    if (!reset) {
       return NextResponse.json(
         { error: "This reset link is invalid or has expired." },
         { status: 400 }
       );
     }
-
-    const passwordHash = await bcrypt.hash(password, 12);
-
-    // Update password and mark token as used atomically
-    await prisma.$transaction([
-      prisma.user.update({
-        where: { id: resetToken.userId },
-        data: { passwordHash },
-      }),
-      prisma.passwordResetToken.update({
-        where: { id: resetToken.id },
-        data: { used: true },
-      }),
-    ]);
 
     return NextResponse.json({ success: true });
   } catch (error) {

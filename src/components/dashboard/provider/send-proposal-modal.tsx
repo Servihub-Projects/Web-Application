@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import { Loader2, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import Modal from '../shared/modal';
+import { budgetText } from '../shared/job-summary';
 import { sendProposalAction } from '@/src/actions/booking';
 import { useCurrency } from '@/src/hooks/useCurrency';
 import type { JobRequestWithClient } from '@/src/lib/types';
@@ -11,7 +12,6 @@ import type { JobRequestWithClient } from '@/src/lib/types';
 interface SendProposalModalProps {
   job: JobRequestWithClient;
   onClose: () => void;
-  onSent: (jobId: string) => void;
 }
 
 function tomorrowIso(): string {
@@ -20,14 +20,13 @@ function tomorrowIso(): string {
   return d.toISOString().slice(0, 10);
 }
 
-export default function SendProposalModal({ job, onClose, onSent }: SendProposalModalProps) {
+export default function SendProposalModal({ job, onClose }: SendProposalModalProps) {
   const format = useCurrency((s) => s.format);
-  const currency = useCurrency((s) => s.currency);
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
   const [message, setMessage] = useState('');
-  const [amount, setAmount] = useState(String(job.budgetMin));
+  const [amount, setAmount] = useState(job.budgetMin > 0 ? String(job.budgetMin) : '');
   const [startDate, setStartDate] = useState(tomorrowIso());
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -36,8 +35,9 @@ export default function SendProposalModal({ job, onClose, onSent }: SendProposal
     startTransition(async () => {
       const result = await sendProposalAction({
         jobRequestId: job.id,
+        jobUpdatedAt: job.updatedAt,
         message: message.trim(),
-        amount: Number(amount),
+        amount,
         startDate,
       });
 
@@ -46,7 +46,6 @@ export default function SendProposalModal({ job, onClose, onSent }: SendProposal
         return;
       }
 
-      onSent(job.id);
       toast.success(`Proposal sent to ${job.client.name}.`);
       onClose();
     });
@@ -64,7 +63,7 @@ export default function SendProposalModal({ job, onClose, onSent }: SendProposal
         <div className="flex items-center gap-2 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] px-3 py-2.5 text-xs text-[var(--dash-text-muted)]">
           <Wallet size={14} className="flex-shrink-0 text-orange-500" />
           <span>
-            Client budget: {format(job.budgetMin)} – {format(job.budgetMax)}
+            {budgetText(job, format)}
           </span>
         </div>
 
@@ -89,7 +88,7 @@ export default function SendProposalModal({ job, onClose, onSent }: SendProposal
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="proposal-amount" className="label">
-              Your quote ({currency})
+              Your quote (₦)
             </label>
             <input
               id="proposal-amount"

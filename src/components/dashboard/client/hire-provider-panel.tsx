@@ -8,8 +8,9 @@ import { toast } from 'sonner';
 import Modal from '../shared/modal';
 import { hireProviderAction } from '@/src/actions/booking';
 import { useCurrency } from '@/src/hooks/useCurrency';
+import { parseNaira, platformFeeKobo } from '@/src/lib/money';
 import { bookingStatusColor, bookingStatusLabel, cn, formatPrice } from '@/src/lib/utils';
-import type { BookingStatus, CurrencyCode } from '@/src/lib/types';
+import type { BookingStatus } from '@/src/lib/types';
 
 interface ExistingBooking {
   id: string;
@@ -18,11 +19,11 @@ interface ExistingBooking {
 
 interface HireProviderPanelProps {
   serviceId: string;
+  providerId: string;
   providerName: string;
   serviceTitle: string;
   defaultAmount: number;
   priceType: 'FIXED' | 'HOURLY';
-  currencyCode: CurrencyCode;
   existingBooking: ExistingBooking | null;
 }
 
@@ -35,11 +36,11 @@ function tomorrowIso(): string {
 
 export default function HireProviderPanel({
   serviceId,
+  providerId,
   providerName,
   serviceTitle,
   defaultAmount,
   priceType,
-  currencyCode,
   existingBooking,
 }: HireProviderPanelProps) {
   const router = useRouter();
@@ -52,8 +53,7 @@ export default function HireProviderPanel({
   const [amount, setAmount] = useState(String(defaultAmount));
   const [startDate, setStartDate] = useState(tomorrowIso());
 
-  const numericAmount = Number(amount);
-  const feeEstimate = Number.isFinite(numericAmount) ? Math.round(numericAmount * 0.1) : 0;
+  const feeInNaira = platformFeeKobo(parseNaira(amount) ?? 0) / 100;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -62,7 +62,7 @@ export default function HireProviderPanel({
       const result = await hireProviderAction({
         serviceId,
         description: description.trim(),
-        totalAmount: numericAmount,
+        amount,
         startDate,
       });
 
@@ -109,7 +109,7 @@ export default function HireProviderPanel({
             View my hires
           </Link>
           <Link
-            href="/dashboard/messages"
+            href={`/dashboard/messages?with=${providerId}&booking=${existingBooking.id}`}
             className="btn-secondary inline-flex min-h-11 flex-1 items-center justify-center gap-2 px-4 py-2.5 text-center text-sm sm:flex-none"
           >
             <MessageSquare size={16} />
@@ -141,7 +141,7 @@ export default function HireProviderPanel({
             Hire provider
           </button>
           <Link
-            href="/dashboard/messages"
+            href={`/dashboard/messages?with=${providerId}`}
             className="btn-secondary inline-flex min-h-11 flex-1 items-center justify-center gap-2 px-4 py-2.5 text-center text-sm sm:flex-none"
           >
             <MessageSquare size={16} />
@@ -184,7 +184,7 @@ export default function HireProviderPanel({
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="hire-amount" className="label">
-                  Agreed amount ({currencyCode})
+                  Agreed amount (₦)
                 </label>
                 <input
                   id="hire-amount"
@@ -219,7 +219,7 @@ export default function HireProviderPanel({
             <div className="flex items-center gap-2 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] px-3 py-2.5 text-xs text-[var(--dash-text-muted)]">
               <Clock size={14} className="flex-shrink-0 text-orange-500" />
               <span>
-                Includes an estimated {formatPrice(feeEstimate, 'NGN')} platform fee (10%), settled
+                Includes a {formatPrice(feeInNaira)} platform fee (10%), settled
                 on completion.
               </span>
             </div>

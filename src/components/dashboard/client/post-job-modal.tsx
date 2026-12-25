@@ -5,8 +5,9 @@ import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { X, Loader2, BriefcaseBusiness } from 'lucide-react';
-import { createJobAction } from '@/src/actions/jobs';
+import { createJobAction, updateJobAction } from '@/src/actions/jobs';
 import { NIGERIAN_STATES } from '@/src/lib/constants/currencies';
+import type { JobRequest } from '@/src/lib/types';
 
 const SERVICE_CATEGORIES = [
   'Electrical', 'Plumbing', 'Carpentry', 'Painting', 'Masonry',
@@ -20,9 +21,9 @@ const URGENCY_OPTIONS = [
 ] as const;
 
 const schema = z.object({
-  title: z.string().min(5, 'Title must be at least 5 characters.').max(100),
+  title: z.string().trim().min(5, 'Title must be at least 5 characters.').max(100),
   category: z.enum(SERVICE_CATEGORIES),
-  description: z.string().min(20, 'Describe the job (min 20 characters).').max(1000),
+  description: z.string().trim().min(20, 'Describe the job (min 20 characters).').max(1000),
   budgetMin: z.string().optional(),
   budgetMax: z.string().optional(),
   location: z.string().min(1, 'Select a location.'),
@@ -32,13 +33,18 @@ const schema = z.object({
 type FormValues = z.infer<typeof schema>;
 
 interface PostJobModalProps {
+  /** The job to edit. Leave out to post a new one. */
+  job?: JobRequest;
+  /** A finished job whose details fill in a new one. */
+  copyFrom?: JobRequest;
   onClose: () => void;
   onSuccess: () => void;
 }
 
-export default function PostJobModal({ onClose, onSuccess }: PostJobModalProps) {
+export default function PostJobModal({ job, copyFrom, onClose, onSuccess }: PostJobModalProps) {
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const initial = job ?? copyFrom;
 
   const {
     register,
@@ -48,7 +54,17 @@ export default function PostJobModal({ onClose, onSuccess }: PostJobModalProps) 
     formState: { errors },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { urgency: 'FLEXIBLE' },
+    defaultValues: initial
+      ? {
+          title: initial.title,
+          category: initial.category,
+          description: initial.description,
+          budgetMin: initial.budgetMin > 0 ? String(initial.budgetMin) : '',
+          budgetMax: initial.budgetMax > 0 ? String(initial.budgetMax) : '',
+          location: initial.location,
+          urgency: initial.urgency,
+        }
+      : { urgency: 'FLEXIBLE' },
   });
 
   const urgency = useWatch({ control, name: 'urgency' });
@@ -65,7 +81,7 @@ export default function PostJobModal({ onClose, onSuccess }: PostJobModalProps) 
       fd.append('location', data.location);
       fd.append('urgency', data.urgency);
 
-      const result = await createJobAction(fd);
+      const result = await (job ? updateJobAction(job.id, fd) : createJobAction(fd));
       if ('error' in result) {
         setError(result.error);
       } else {
@@ -83,7 +99,7 @@ export default function PostJobModal({ onClose, onSuccess }: PostJobModalProps) 
         <div className="flex flex-shrink-0 items-center justify-between border-b border-[var(--dash-border)] px-5 py-4">
           <div className="flex items-center gap-2.5">
             <BriefcaseBusiness size={16} className="text-orange-500" />
-            <h3 className="text-base font-semibold text-[var(--dash-text)]">Post a Job</h3>
+            <h3 className="text-base font-semibold text-[var(--dash-text)]">{job ? 'Edit job' : 'Post a Job'}</h3>
           </div>
           <button
             onClick={onClose}
@@ -156,7 +172,7 @@ export default function PostJobModal({ onClose, onSuccess }: PostJobModalProps) 
                   <input
                     type="number"
                     min={0}
-                    step={1000}
+                    step="any"
                     placeholder="Min"
                     className="input-field"
                     {...register('budgetMin')}
@@ -166,7 +182,7 @@ export default function PostJobModal({ onClose, onSuccess }: PostJobModalProps) 
                   <input
                     type="number"
                     min={0}
-                    step={1000}
+                    step="any"
                     placeholder="Max"
                     className="input-field"
                     {...register('budgetMax')}
@@ -214,7 +230,7 @@ export default function PostJobModal({ onClose, onSuccess }: PostJobModalProps) 
             className="flex-1 btn-primary py-2 text-sm flex items-center justify-center gap-2"
           >
             {isPending && <Loader2 size={14} className="animate-spin" />}
-            Post job
+            {job ? 'Save changes' : 'Post job'}
           </button>
         </div>
       </div>

@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "User" ALTER COLUMN "hourlyRate" SET DATA TYPE DECIMAL(14,2);
+

@@ -3,10 +3,13 @@
 import { z } from 'zod';
 import bcrypt from 'bcryptjs';
 import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
 import { getCurrentUser } from '@/src/lib/auth/auth';
-import { setSession } from '@/src/lib/auth/session';
-import { MOCK_USERS } from '@/src/lib/constants/mockData';
-import type { CurrencyCode } from '@/src/lib/types';
+import { updateSession } from '@/src/lib/auth/session';
+import { attachableFiles, deleteUnusedFiles } from '@/src/lib/files';
+import { prisma } from '@/src/lib/prisma';
+import { BIO_MAX_LENGTH } from '@/src/lib/provider-details';
+import { isRateLimited, RATE_LIMIT_MESSAGE } from '@/src/lib/rate-limit';
 
 export type ProfileActionResult = { error: string } | { success: true };
 
@@ -15,7 +18,7 @@ const profileSchema = z.object({
   // email: z.string().email('Enter a valid email address.'),
   location: z.string().optional(),
   preferredCurrency: z.enum(['NGN', 'USD', 'GBP', 'EUR', 'GHS']).default('NGN'),
-  bio: z.string().max(300, 'Bio must be under 300 characters.').optional(),
+  bio: z.string().max(BIO_MAX_LENGTH, `Bio must be ${BIO_MAX_LENGTH} characters or fewer.`).optional(),
 });
 
 export async function updateProfileAction(formData: FormData): Promise<ProfileActionResult> {
@@ -36,11 +39,42 @@ export async function updateProfileAction(formData: FormData): Promise<ProfileAc
 
   const { name, location, preferredCurrency, bio } = parsed.data;
 
-  // const emailTaken = MOCK_USERS.some((u) => u.email === email && u.id !== user.id);
-  // if (emailTaken) return { error: 'That email address is already in use.' };
+  try {
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { name, location: location ?? null, preferredCurrency, bio: bio ?? null },
+    });
+  } catch {
+    return { error: 'We could not save your profile. Please try again.' };
+  }
 
-  // In production: await prisma.user.update({ where: { id: user.id }, data: { name, email, location, preferredCurrency, bio } });
-  await setSession({ ...user, name, location, preferredCurrency: preferredCurrency as CurrencyCode, bio });
+  revalidatePath('/dashboard', 'layout');
+  return { success: true };
+}
+
+/** Pass null to remove the current photo. */
+export async function updateAvatarAction(fileId: string | null): Promise<ProfileActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return { error: 'Not authenticated.' };
+
+  const parsed = z.string().min(1).max(100).nullable().safeParse(fileId);
+  if (!parsed.success) return { error: 'Choose a photo to upload.' };
+
+  try {
+    const file = parsed.data
+      ? await prisma.storedFile.findFirst({
+          where: { id: parsed.data, ...attachableFiles(user.id, 'AVATAR') },
+          select: { storageKey: true },
+        })
+      : null;
+    if (parsed.data && !file) return { error: 'This photo is no longer available. Please upload it again.' };
+
+    await prisma.user.update({ where: { id: user.id }, data: { avatar: file?.storageKey ?? null } });
+  } catch {
+    return { error: 'We could not save your photo. Please try again.' };
+  }
+
+  after(() => deleteUnusedFiles(user.id, { purpose: 'AVATAR' }));
   revalidatePath('/dashboard', 'layout');
   return { success: true };
 }
@@ -70,13 +104,30 @@ export async function changePasswordAction(formData: FormData): Promise<ProfileA
     return { error: parsed.error.issues[0]?.message ?? 'Invalid input.' };
   }
 
-  const mockUser = MOCK_USERS.find((u) => u.id === user.id);
-  if (!mockUser) return { error: 'User not found.' };
+  try {
+    if (await isRateLimited('change-password', user.id, 10, 15)) return { error: RATE_LIMIT_MESSAGE };
 
-  const valid = await bcrypt.compare(parsed.data.currentPassword, mockUser.passwordHash);
-  if (!valid) return { error: 'Incorrect current password.' };
+    const account = await prisma.user.findUnique({
+      where: { id: user.id },
+      select: { passwordHash: true },
+    });
+    if (!account) return { error: 'User not found.' };
 
-  // In production: await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(newPassword, 12) } });
-  mockUser.passwordHash = await bcrypt.hash(parsed.data.newPassword, 12);
+    const valid = await bcrypt.compare(parsed.data.currentPassword, account.passwordHash);
+    if (!valid) return { error: 'Incorrect current password.' };
+
+    const { sessionVersion } = await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash: await bcrypt.hash(parsed.data.newPassword, 12),
+        sessionVersion: { increment: 1 },
+      },
+      select: { sessionVersion: true },
+    });
+    await updateSession({ sessionVersion });
+  } catch {
+    return { error: 'We could not update your password. Please try again.' };
+  }
+
   return { success: true };
 }

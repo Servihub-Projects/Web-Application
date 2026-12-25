@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
-import { login, register, logout } from '@/src/lib/auth/auth';
+import { getCurrentUser, login, logout, logoutEverywhere, register } from '@/src/lib/auth/auth';
 import type { UserRole, CurrencyCode } from '@/src/lib/types';
 
 const loginSchema = z.object({
@@ -11,7 +11,7 @@ const loginSchema = z.object({
 });
 
 const registerSchema = z.object({
-  name: z.string().min(2, 'Name must be at least 2 characters.'),
+  name: z.string().min(2, 'Name must be at least 2 characters.').max(60),
   email: z.email('Enter a valid email address.'),
   password: z.string().min(8, 'Password must be at least 8 characters.'),
   role: z.enum(['CLIENT', 'PROVIDER']),
@@ -74,5 +74,11 @@ export async function registerAction(formData: FormData): Promise<ActionResult> 
 
 export async function logoutAction(): Promise<void> {
   await logout();
+  redirect('/login');
+}
+
+export async function logoutEverywhereAction(): Promise<void> {
+  const user = await getCurrentUser();
+  if (user) await logoutEverywhere(user.id);
   redirect('/login');
 }

@@ -45,10 +45,10 @@ export default async function FindClientsPage({ searchParams }: PageProps) {
     category: parseCategory(params.category),
     location: params.location,
     urgency: parseUrgency(params.urgency),
-    search: params.search,
+    search: params.search?.trim(),
   };
 
-  const data = await getJobRequests(filters);
+  const data = await getJobRequests(user.id, filters);
 
   return (
     <div className="space-y-5 max-w-4xl">

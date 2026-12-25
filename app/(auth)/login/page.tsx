@@ -1,10 +1,18 @@
 import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
+import { getCurrentUser } from '@/src/lib/auth/auth';
 import LoginForm from './login-form';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = { title: 'Sign In' };
 
-export default function LoginPage() {
+export default async function LoginPage() {
+  // The proxy cannot see revoked sessions, so redirecting there would loop.
+  const user = await getCurrentUser().catch(() => null);
+  if (user) redirect('/dashboard');
+
   return (
     <div className="w-full max-w-md">
       <div className="text-center mb-8">
@@ -17,18 +25,6 @@ export default function LoginPage() {
           <LoginForm />
         </Suspense>
       </div>
-
-      {process.env.NODE_ENV === 'development' && (
-        <div className="mt-4 text-center">
-          <p className="text-xs text-gray-400 border-t pt-4">
-            Demo — Client:{' '}
-            <span className="font-mono text-gray-600">mubarak@servihub.dev / client123</span>
-            <br />
-            Provider:{' '}
-            <span className="font-mono text-gray-600">victor@servihub.dev / provider123</span>
-          </p>
-        </div>
-      )}
     </div>
   );
 }

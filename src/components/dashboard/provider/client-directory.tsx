@@ -1,15 +1,17 @@
 // src/components/dashboard/client-directory.tsx
 'use client';
 
+import Link from 'next/link';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
-import { useCallback, useState, useTransition } from 'react';
-import { Search, MapPin, Clock, SlidersHorizontal, X, Users, Check } from 'lucide-react';
-import { cn, timeAgo, initials } from '@/src/lib/utils';
-import { useCurrency } from '@/src/hooks/useCurrency';
+import { useCallback, useEffect, useRef, useTransition } from 'react';
+import { Search, SlidersHorizontal, X, Users } from 'lucide-react';
+import { cn } from '@/src/lib/utils';
 import { NIGERIAN_STATES } from '@/src/lib/constants/currencies';
 import EmptyState from '../shared/empty-state';
-import SendProposalModal from './send-proposal-modal';
-import type { JobRequestWithClient, ServiceCategory, JobUrgency, PaginatedResult } from '@/src/lib/types';
+import { JobBadges, JobFacts } from '../shared/job-summary';
+import SendProposalButton from './send-proposal-button';
+import Avatar from '../shared/avatar';
+import type { JobRequestWithClient, ServiceCategory, PaginatedResult } from '@/src/lib/types';
 
 interface ClientDirectoryProps {
   initialData: PaginatedResult<JobRequestWithClient>;
@@ -19,12 +21,6 @@ const CATEGORIES: ServiceCategory[] = [
   'Electrical', 'Plumbing', 'Carpentry', 'Painting', 'Masonry',
   'Interior Design', 'Landscaping', 'Cleaning', 'Security', 'HVAC', 'Roofing', 'Tiling',
 ];
-
-const URGENCY_CONFIG: Record<JobUrgency, { label: string; color: string }> = {
-  FLEXIBLE: { label: 'Flexible', color: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300' },
-  WITHIN_WEEK: { label: 'Within a week', color: 'bg-blue-50 text-blue-600 dark:bg-blue-950/30' },
-  URGENT: { label: 'Urgent', color: 'bg-red-50 text-red-600 dark:bg-red-950/30' },
-};
 
 // Builds a window like: [1, 2, '...', 7, 8, 9, '...', 15]
 function getPageWindow(current: number, total: number): (number | '...')[] {
@@ -45,16 +41,7 @@ export default function ClientDirectory({ initialData }: ClientDirectoryProps) {
   const pathname = usePathname();
   const params = useSearchParams();
   const [isPending, startTransition] = useTransition();
-  const format = useCurrency((s) => s.format);
-
-  // Track jobs the provider has just sent a proposal for so the button reflects
-  // it immediately (the server also blocks duplicates on the next navigation).
-  const [activeJob, setActiveJob] = useState<JobRequestWithClient | null>(null);
-  const [sentJobIds, setSentJobIds] = useState<Set<string>>(new Set());
-
-  const markProposalSent = useCallback((jobId: string) => {
-    setSentJobIds((prev) => new Set(prev).add(jobId));
-  }, []);
+  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Generic helper — updates one or more URL params and navigates
   const updateParams = useCallback(
@@ -76,6 +63,12 @@ export default function ClientDirectory({ initialData }: ClientDirectoryProps) {
     startTransition(() => router.push(pathname));
   };
 
+  useEffect(() => {
+    return () => {
+      if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    };
+  }, []);
+
   const hasFilters = params.get('search') || params.get('category') ||
     params.get('location') || params.get('urgency');
 
@@ -90,11 +83,10 @@ export default function ClientDirectory({ initialData }: ClientDirectoryProps) {
           type="text"
           placeholder="Search job requests by title, category, or client…"
           defaultValue={params.get('search') ?? ''}
-          // Debounce: only navigate after user stops typing for 400ms
           onChange={(e) => {
             const val = e.target.value;
-            const timer = setTimeout(() => updateParams({ search: val }), 400);
-            return () => clearTimeout(timer);
+            if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+            searchTimerRef.current = setTimeout(() => updateParams({ search: val }), 350);
           }}
           className="input-field !pl-9"
         />
@@ -157,69 +149,40 @@ export default function ClientDirectory({ initialData }: ClientDirectoryProps) {
         />
       ) : (
         <div className="space-y-3">
-          {items.map((req) => {
-            const urgencyMeta = URGENCY_CONFIG[req.urgency];
-            return (
-              <div key={req.id} className="card p-5 hover:shadow-md transition-shadow">
-                <div className="flex items-start gap-4 flex-wrap">
-                  <div className="w-10 h-10 rounded-full bg-blue-100 dark:bg-blue-950/40 flex items-center justify-center text-sm font-bold text-blue-600 flex-shrink-0">
-                    {initials(req.client.name)}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-start justify-between gap-3 flex-wrap">
-                      <div>
-                        <h3 className="text-sm font-semibold text-[var(--dash-text)] leading-snug">
-                          {req.title}
-                        </h3>
-                        <div className="flex items-center gap-2 mt-1 flex-wrap">
-                          <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-orange-50 text-orange-600 dark:bg-orange-950/30">
-                            {req.category}
-                          </span>
-                          <span className={cn('text-xs font-medium px-2 py-0.5 rounded-full', urgencyMeta.color)}>
-                            {urgencyMeta.label}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="text-right flex-shrink-0">
-                        <p className="text-sm font-bold text-[var(--dash-text)]">
-                          {format(req.budgetMin)} – {format(req.budgetMax)}
-                        </p>
-                        <p className="text-xs text-[var(--dash-text-muted)] mt-0.5">budget</p>
-                      </div>
-                    </div>
-                    <p className="text-xs text-[var(--dash-text-muted)] mt-2 leading-relaxed line-clamp-2">
-                      {req.description}
-                    </p>
-                    <div className="flex items-center gap-4 mt-3 text-xs text-[var(--dash-text-muted)] flex-wrap">
-                      <div className="flex items-center gap-1">
-                        <MapPin size={11} /><span>{req.location}</span>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <Clock size={11} /><span>{timeAgo(req.createdAt)}</span>
-                      </div>
-                      <span>by {req.client.name}</span>
-                    </div>
-                  </div>
-                </div>
-                <div className="mt-4 pt-3 border-t border-[var(--dash-border)] flex justify-end">
-                  {sentJobIds.has(req.id) ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-green-50 px-4 py-2 text-sm font-medium text-green-700 dark:bg-green-950/30">
-                      <Check size={15} />
-                      Proposal sent
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setActiveJob(req)}
-                      className="btn-primary text-sm px-5 py-2"
-                    >
-                      Send Proposal
-                    </button>
-                  )}
+          {items.map((job) => (
+            <div key={job.id} className="card p-5 transition-shadow hover:shadow-md">
+              <div className="flex items-start gap-4">
+                <Avatar
+                  name={job.client.name}
+                  src={job.client.avatar}
+                  className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-blue-100 text-sm font-bold text-blue-600 dark:bg-blue-950/40"
+                />
+                <div className="min-w-0 flex-1 space-y-2">
+                  <h3 className="break-words text-sm font-semibold leading-snug text-[var(--dash-text)]">
+                    <Link href={`/dashboard/find-clients/${job.id}`} className="hover:text-orange-600">
+                      {job.title}
+                    </Link>
+                  </h3>
+                  <JobBadges job={job} />
+                  <p className="line-clamp-2 break-words text-xs leading-relaxed text-[var(--dash-text-muted)]">
+                    {job.description}
+                  </p>
+                  <JobFacts job={job}>
+                    <span>by {job.client.name}</span>
+                  </JobFacts>
                 </div>
               </div>
-            );
-          })}
+              <div className="mt-4 flex flex-wrap items-center justify-end gap-3 border-t border-[var(--dash-border)] pt-3">
+                <Link
+                  href={`/dashboard/find-clients/${job.id}`}
+                  className="text-sm font-medium text-orange-500 hover:text-orange-600"
+                >
+                  View details
+                </Link>
+                <SendProposalButton job={job} />
+              </div>
+            </div>
+          ))}
         </div>
       )}
 
@@ -268,14 +231,6 @@ export default function ClientDirectory({ initialData }: ClientDirectoryProps) {
         <p className="text-center text-xs text-[var(--dash-text-muted)]">
           Page {page} of {totalPages} · {total} total results
         </p>
-      )}
-
-      {activeJob && (
-        <SendProposalModal
-          job={activeJob}
-          onClose={() => setActiveJob(null)}
-          onSent={markProposalSent}
-        />
       )}
     </div>
   );

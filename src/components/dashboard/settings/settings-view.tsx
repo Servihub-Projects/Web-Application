@@ -1,18 +1,24 @@
 'use client';
 
 import { useRef, useState, useTransition } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import {
   Camera, X, Eye, EyeOff, Loader2, Lock, Pencil,
   BadgeCheck, Shield, Mail, MapPin, DollarSign, User as UserIcon,
-  FileText, Check,
+  FileText, Check, LogOut,
 } from 'lucide-react';
-import { cn, initials } from '@/src/lib/utils';
-import { updateProfileAction, changePasswordAction } from '@/src/actions/profile';
+import Avatar from '../shared/avatar';
+import { cn, roleLabel } from '@/src/lib/utils';
+import { uploadImage } from '@/src/lib/upload-image';
+import { logoutEverywhereAction } from '@/src/actions/auth';
+import { updateAvatarAction, updateProfileAction, changePasswordAction } from '@/src/actions/profile';
 import { CURRENCIES, NIGERIAN_STATES } from '@/src/lib/constants/currencies';
+import { BIO_MAX_LENGTH } from '@/src/lib/provider-details';
 import type { SessionUser, CurrencyCode } from '@/src/lib/types';
 
 // ─── Shared primitives ──────────────────────────────────────────────────────
@@ -101,7 +107,7 @@ const profileSchema = z.object({
   email: z.email('Enter a valid email address.'),
   location: z.string().optional(),
   preferredCurrency: z.enum(['NGN', 'USD', 'GBP', 'EUR', 'GHS']),
-  bio: z.string().max(300, 'Bio must be under 300 characters.').optional(),
+  bio: z.string().max(BIO_MAX_LENGTH, `Bio must be ${BIO_MAX_LENGTH} characters or fewer.`).optional(),
 });
 type ProfileFormValues = z.infer<typeof profileSchema>;
 
@@ -186,7 +192,7 @@ function EditProfileModal({
             placeholder="Tell providers a bit about yourself…"
             {...register('bio')}
           />
-          <p className="mt-1 text-xs text-[var(--dash-text-muted)]">Max 300 characters</p>
+          <p className="mt-1 text-xs text-[var(--dash-text-muted)]">Max {BIO_MAX_LENGTH} characters</p>
         </Field>
 
         <ModalFooter onCancel={onClose} isPending={isPending} submitLabel="Save changes" />
@@ -301,28 +307,33 @@ function ChangePasswordModal({ onClose }: { onClose: () => void }) {
 
 // ─── Main SettingsView ───────────────────────────────────────────────────────
 
-export default function SettingsView({ user: initialUser }: { user: SessionUser }) {
+export default function SettingsView({
+  user: initialUser, isVerified,
+}: { user: SessionUser; isVerified: boolean }) {
   const router = useRouter();
   const [user, setUser] = useState(initialUser);
-  const [avatarSrc, setAvatarSrc] = useState<string | null>(() => {
-    if (typeof window === 'undefined') return null;
-    return localStorage.getItem(`sh_avatar_${initialUser.id}`);
-  });
+  const [isSavingAvatar, startAvatarTransition] = useTransition();
   const [editOpen, setEditOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  function handleAvatarChange(e: React.ChangeEvent<HTMLInputElement>) {
+  const saveAvatar = (getFileId: () => Promise<string | null>) => {
+    startAvatarTransition(async () => {
+      try {
+        const result = await updateAvatarAction(await getFileId());
+        if ('error' in result) toast.error(result.error);
+        else toast.success('Profile photo updated.');
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : 'Something went wrong.');
+      }
+    });
+  };
+
+  const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const dataUrl = ev.target?.result as string;
-      localStorage.setItem(`sh_avatar_${user.id}`, dataUrl);
-      setAvatarSrc(dataUrl);
-    };
-    reader.readAsDataURL(file);
-  }
+    e.target.value = '';
+    if (file) saveAvatar(async () => (await uploadImage(file, 'AVATAR')).id);
+  };
 
   const currency = CURRENCIES.find((c) => c.code === user.preferredCurrency) ?? CURRENCIES[0];
 
@@ -349,19 +360,26 @@ export default function SettingsView({ user: initialUser }: { user: SessionUser 
         <div className="flex items-center gap-4">
           <button
             onClick={() => fileRef.current?.click()}
+            disabled={isSavingAvatar}
             className="relative group w-16 h-16 rounded-full overflow-hidden flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-400"
             aria-label="Update profile picture"
           >
-            {avatarSrc ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={avatarSrc} alt="" className="w-full h-full object-cover" />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center text-xl font-bold text-orange-600 bg-gradient-to-br from-orange-100 to-orange-200 dark:from-orange-950/50 dark:to-orange-900/50">
-                {initials(user.name)}
-              </div>
-            )}
-            <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-              <Camera size={16} className="text-white" />
+            <Avatar
+              name={user.name}
+              src={initialUser.avatar}
+              className="w-full h-full flex items-center justify-center text-xl font-bold text-orange-600 bg-gradient-to-br from-orange-100 to-orange-200 dark:from-orange-950/50 dark:to-orange-900/50"
+            />
+            <div
+              className={cn(
+                'absolute inset-0 bg-black/50 transition-opacity flex items-center justify-center',
+                !isSavingAvatar && 'opacity-0 group-hover:opacity-100'
+              )}
+            >
+              {isSavingAvatar ? (
+                <Loader2 size={16} className="animate-spin text-white" />
+              ) : (
+                <Camera size={16} className="text-white" />
+              )}
             </div>
           </button>
           <input
@@ -383,8 +401,25 @@ export default function SettingsView({ user: initialUser }: { user: SessionUser 
                   : 'bg-green-50 text-green-700 dark:bg-green-950/40'
               )}
             >
-              {user.role === 'PROVIDER' ? 'Provider' : 'Client'}
+              {roleLabel(user.role)}
             </span>
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs font-medium">
+              {initialUser.avatar && (
+                <button
+                  type="button"
+                  onClick={() => saveAvatar(async () => null)}
+                  disabled={isSavingAvatar}
+                  className="text-[var(--dash-text-muted)] hover:text-[var(--dash-text)]"
+                >
+                  Remove photo
+                </button>
+              )}
+              {user.role === 'PROVIDER' && (
+                <Link href={`/providers/${user.id}`} className="text-orange-500 hover:text-orange-600">
+                  View public profile
+                </Link>
+              )}
+            </div>
           </div>
         </div>
 
@@ -422,16 +457,38 @@ export default function SettingsView({ user: initialUser }: { user: SessionUser 
           </button>
         </div>
 
-        <div className="flex items-center gap-3 p-4 rounded-lg bg-[var(--dash-bg)]">
-          <Shield size={15} className="text-green-500 flex-shrink-0" />
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-[var(--dash-text)]">Account verified</p>
-            <p className="text-xs text-[var(--dash-text-muted)] mt-0.5">
-              Your identity has been verified and your account is in good standing.
-            </p>
+        <div className="flex items-center justify-between p-4 rounded-lg bg-[var(--dash-bg)]">
+          <div className="flex items-center gap-3">
+            <LogOut size={15} className="text-[var(--dash-text-muted)] flex-shrink-0" />
+            <div>
+              <p className="text-sm font-medium text-[var(--dash-text)]">Sign out everywhere</p>
+              <p className="text-xs text-[var(--dash-text-muted)] mt-0.5">
+                Ends every session on all devices, including this one
+              </p>
+            </div>
           </div>
-          <BadgeCheck size={15} className="text-green-500 flex-shrink-0" />
+          <form action={logoutEverywhereAction}>
+            <button
+              type="submit"
+              className="text-sm text-orange-500 hover:text-orange-600 font-medium transition-colors flex-shrink-0 ml-4"
+            >
+              Sign out
+            </button>
+          </form>
         </div>
+
+        {isVerified && (
+          <div className="flex items-center gap-3 p-4 rounded-lg bg-[var(--dash-bg)]">
+            <Shield size={15} className="text-green-500 flex-shrink-0" />
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium text-[var(--dash-text)]">Account verified</p>
+              <p className="text-xs text-[var(--dash-text-muted)] mt-0.5">
+                Your identity has been verified and your account is in good standing.
+              </p>
+            </div>
+            <BadgeCheck size={15} className="text-green-500 flex-shrink-0" />
+          </div>
+        )}
       </div>
 
       {editOpen && (

@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, type KeyboardEvent, type RefObject } from 'react';
+import { useEffect, useRef } from 'react';
 import { Paperclip, Send } from 'lucide-react';
 import { cn } from '@/src/lib/utils';
 import { FilePreview } from './file-preview';
@@ -9,39 +9,41 @@ interface MessageComposerProps {
   draft: string;
   onDraftChange: (v: string) => void;
   onSend: () => void;
-  onKeyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => void;
-  pendingFile: File | null;
-  pendingPreviewUrl: string | null;
-  onRemoveFile: () => void;
-  onFileSelected: (files: FileList | null) => void;
-  /** True while the latest outgoing attachment is uploading */
+  file: File | null;
+  previewUrl: string | null;
+  onFileChange: (file: File | null) => void;
   isSending: boolean;
-  textareaRef: RefObject<HTMLTextAreaElement | null>;
 }
 
 export function MessageComposer({
   draft,
   onDraftChange,
   onSend,
-  onKeyDown,
-  pendingFile,
-  pendingPreviewUrl,
-  onRemoveFile,
-  onFileSelected,
+  file,
+  previewUrl,
+  onFileChange,
   isSending,
-  textareaRef,
 }: MessageComposerProps) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const canSend = (draft.trim().length > 0 || !!pendingFile) && !isSending;
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+  }, [draft]);
+
+  const canSend = (draft.trim().length > 0 || !!file) && !isSending;
 
   return (
     <div className="flex-shrink-0 border-t border-[var(--dash-border)] bg-[var(--dash-card)] px-2 py-2 sm:px-3 sm:py-3 safe-area-pb">
-      {pendingFile && (
+      {file && (
         <div className="mb-2 px-1">
           <FilePreview
-            file={pendingFile}
-            previewUrl={pendingPreviewUrl}
-            onRemove={onRemoveFile}
+            file={file}
+            previewUrl={previewUrl}
+            onRemove={() => onFileChange(null)}
             disabled={isSending}
           />
         </div>
@@ -51,10 +53,12 @@ export function MessageComposer({
         <input
           ref={inputRef}
           type="file"
+          accept="image/*,application/pdf"
           className="sr-only"
-          aria-label="Attach file"
+          aria-label="Choose a photo or PDF"
           onChange={(e) => {
-            onFileSelected(e.target.files);
+            const chosen = e.target.files?.[0];
+            if (chosen) onFileChange(chosen);
             e.target.value = '';
           }}
         />
@@ -69,7 +73,7 @@ export function MessageComposer({
             'hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)]',
             'active:scale-95 disabled:opacity-40'
           )}
-          aria-label="Attach file"
+          aria-label="Attach a photo or PDF"
         >
           <Paperclip size={22} strokeWidth={2} />
         </button>
@@ -78,10 +82,17 @@ export function MessageComposer({
           ref={textareaRef}
           value={draft}
           onChange={(e) => onDraftChange(e.target.value)}
-          onKeyDown={onKeyDown}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              if (canSend) onSend();
+            }
+          }}
           placeholder="Message"
+          aria-label="Message"
           rows={1}
-          disabled={isSending}
+          maxLength={2000}
+          readOnly={isSending}
           className={cn(
             'app-scrollbar input-field max-h-[120px] min-h-[44px] flex-1 resize-none py-3 text-[15px] leading-snug',
             'placeholder:text-[var(--dash-text-muted)]'

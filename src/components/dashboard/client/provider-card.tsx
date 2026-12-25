@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import { MapPin, Star, BadgeCheck, Clock } from 'lucide-react';
-import { cn, initials } from '@/src/lib/utils';
+import { cn } from '@/src/lib/utils';
 import { useCurrency } from '@/src/hooks/useCurrency';
+import Avatar from '../shared/avatar';
 import type { ServiceWithProvider } from '@/src/lib/types';
 
 interface ProviderCardProps {
@@ -18,12 +19,19 @@ export default function ProviderCard({ service }: ProviderCardProps) {
     <div className="card p-5 hover:shadow-md transition-shadow flex flex-col gap-4">
       {/* Provider info */}
       <div className="flex items-start gap-3">
-        <div className="w-11 h-11 rounded-full bg-gradient-to-br from-orange-100 to-orange-200 dark:from-orange-950/50 dark:to-orange-900/50 flex items-center justify-center text-sm font-bold text-orange-600 flex-shrink-0">
-          {initials(provider.name)}
-        </div>
+        <Avatar
+          name={provider.name}
+          src={provider.avatar}
+          className="w-11 h-11 rounded-full bg-gradient-to-br from-orange-100 to-orange-200 dark:from-orange-950/50 dark:to-orange-900/50 flex items-center justify-center text-sm font-bold text-orange-600 flex-shrink-0"
+        />
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5">
-            <p className="text-sm font-semibold text-[var(--dash-text)] truncate">{provider.name}</p>
+            <Link
+              href={`/providers/${provider.id}`}
+              className="text-sm font-semibold text-[var(--dash-text)] hover:text-orange-600 truncate"
+            >
+              {provider.name}
+            </Link>
             {provider.isVerified && (
               <BadgeCheck size={14} className="text-blue-500 flex-shrink-0" />
             )}

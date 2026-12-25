@@ -18,8 +18,12 @@ import {
   ChevronRight,
   Settings,
   ClipboardList,
+  Images,
+  Scale,
 } from 'lucide-react';
-import { cn, initials } from '@/src/lib/utils';
+import { cn, roleLabel } from '@/src/lib/utils';
+import Avatar from './shared/avatar';
+import UnreadBadge from './shared/unread-badge';
 import type { SessionUser } from '@/src/lib/types';
 import MobileBottomNav from './mobileBottomNav';
 
@@ -42,14 +46,22 @@ const providerLinks = [
   { label: 'Find Clients', href: '/dashboard/find-clients', icon: Users, exact: false },
   { label: 'Analytics', href: '/dashboard/analytics', icon: BarChart2, exact: false },
   { label: 'Service Profile', href: '/dashboard/add-details', icon: BriefcaseBusiness, exact: false },
+  { label: 'Portfolio', href: '/dashboard/portfolio', icon: Images, exact: false },
   { label: 'Messages', href: '/dashboard/messages', icon: MessageSquare, exact: false },
   { label: 'Notifications', href: '/dashboard/notifications', icon: Bell, exact: false },
 ];
 
+const adminLinks = [
+  { label: 'Disputes', href: '/dashboard/disputes', icon: Scale, exact: false },
+  { label: 'Notifications', href: '/dashboard/notifications', icon: Bell, exact: false },
+];
+
+const linksByRole = { CLIENT: clientLinks, PROVIDER: providerLinks, ADMIN: adminLinks };
+
 export default function Sidebar({ user }: SidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
   const pathname = usePathname();
-  const links = user.role === 'CLIENT' ? clientLinks : providerLinks;
+  const links = linksByRole[user.role];
 
   useEffect(() => {
     const handleResize = () => {
@@ -103,7 +115,7 @@ export default function Sidebar({ user }: SidebarProps) {
                   : 'bg-green-50 text-green-700'
               )}
             >
-              {user.role === 'PROVIDER' ? 'Provider' : 'Client'}
+              {roleLabel(user.role)}
             </span>
           </div>
         )}
@@ -118,7 +130,7 @@ export default function Sidebar({ user }: SidebarProps) {
                 href={href}
                 title={collapsed ? label : undefined}
                 className={cn(
-                  'flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors text-sm font-medium',
+                  'relative flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors text-sm font-medium',
                   active
                     ? 'bg-orange-50 text-orange-600 dark:bg-orange-950/30'
                     : 'text-[var(--dash-text-muted)] hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)]',
@@ -127,6 +139,7 @@ export default function Sidebar({ user }: SidebarProps) {
               >
                 <Icon size={18} className="flex-shrink-0" />
                 {!collapsed && <span>{label}</span>}
+                <UnreadBadge href={href} className={collapsed ? 'absolute right-1 top-1' : 'ml-auto'} />
               </Link>
             );
           })}
@@ -158,14 +171,18 @@ export default function Sidebar({ user }: SidebarProps) {
           )}
         >
           {collapsed ? (
-            <div className="w-8 h-8 rounded-full bg-orange-100 dark:bg-orange-950/40 flex items-center justify-center text-xs font-bold text-orange-600">
-              {initials(user.name)}
-            </div>
+            <Avatar
+              name={user.name}
+              src={user.avatar}
+              className="w-8 h-8 rounded-full bg-orange-100 dark:bg-orange-950/40 flex items-center justify-center text-xs font-bold text-orange-600"
+            />
           ) : (
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-8 h-8 rounded-full bg-orange-100 dark:bg-orange-950/40 flex items-center justify-center text-xs font-bold text-orange-600 flex-shrink-0">
-                {initials(user.name)}
-              </div>
+              <Avatar
+                name={user.name}
+                src={user.avatar}
+                className="w-8 h-8 rounded-full bg-orange-100 dark:bg-orange-950/40 flex items-center justify-center text-xs font-bold text-orange-600 flex-shrink-0"
+              />
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium text-[var(--dash-text)] truncate">{user.name}</p>
                 <p className="text-xs text-[var(--dash-text-muted)] truncate">{user.email}</p>

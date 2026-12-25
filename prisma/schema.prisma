@@ -1,6 +1,7 @@
 generator client {
-  provider = "prisma-client-js"
-  output   = "../generated/prisma"
+  provider        = "prisma-client-js"
+  output          = "../generated/prisma"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -26,6 +27,7 @@ enum BookingStatus {
   PENDING
   ACCEPTED
   IN_PROGRESS
+  COMPLETED_PENDING_CONFIRMATION
   COMPLETED
   DECLINED
   CANCELLED
@@ -45,6 +47,7 @@ enum PriceType {
 enum JobRequestStatus {
   OPEN
   ASSIGNED
+  COMPLETED
   CLOSED
 }
 
@@ -59,6 +62,8 @@ enum NotificationType {
   BOOKING_ACCEPTED
   BOOKING_DECLINED
   BOOKING_COMPLETED
+  BOOKING_UPDATE
+  BOOKING_DISPUTED
   NEW_MESSAGE
   JOB_REVIEW
   SYSTEM
@@ -92,6 +97,17 @@ enum PromotionEventType {
   CONVERSION
 }
 
+enum FilePurpose {
+  AVATAR
+  PORTFOLIO
+  MESSAGE
+}
+
+enum FileStatus {
+  PENDING
+  READY
+}
+
 model User {
   id                       String       @id @default(cuid())
   email                    String       @unique
@@ -103,12 +119,13 @@ model User {
   yearsOfExperience        Int?
   rating                   Float?
   reviewCount              Int          @default(0)
-  hourlyRate               Float?
+  hourlyRate               Decimal?     @db.Decimal(14, 2)
   skills                   String[]
   location                 String?
   preferredCurrency        CurrencyCode @default(NGN)
   isVerified               Boolean      @default(false)
   providerDetailsCompleted Boolean      @default(false)
+  sessionVersion           Int          @default(0)
   createdAt                DateTime     @default(now())
   updatedAt                DateTime     @updatedAt
 
@@ -120,6 +137,12 @@ model User {
   messagesReceived          Message[]            @relation("ReceivedMessages")
   passwordResetTokens       PasswordResetToken[]
   notifications             Notification[]
+  storedFiles               StoredFile[]
+  portfolioProjects         PortfolioProject[]
+  conversationsAsClient     Conversation[]       @relation("ClientConversations")
+  conversationsAsProvider   Conversation[]       @relation("ProviderConversations")
+  reviewsWritten            Review[]             @relation("ReviewsWritten")
+  reviewsReceived           Review[]             @relation("ReviewsReceived")
   auditLogs                 AuditLog[]           @relation("AuditActor")
   promotionCampaigns        PromotionCampaign[]  @relation("ProviderPromotionCampaigns")
   promotionEventsAsActor    PromotionEvent[]     @relation("PromotionEventActor")
@@ -170,39 +193,45 @@ model Service {
 }
 
 model Booking {
-  id              String           @id @default(cuid())
-  serviceId       String
-  clientId        String
-  providerId      String
-  status          BookingStatus    @default(PENDING)
-  initiatedBy     BookingInitiator @default(CLIENT)
-  totalAmount     Decimal          @db.Decimal(14, 2)
-  platformFee     Decimal          @db.Decimal(14, 2)
-  currency        CurrencyCode     @default(NGN)
-  description     String
-  proposalMessage String?
-  jobRequestId    String?
-  startDate       DateTime
-  completionDate  DateTime?
-  cancelledAt     DateTime?
-  cancelledReason String?
-  disputedAt      DateTime?
-  disputeReason   String?
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
+  id                    String           @id @default(cuid())
+  serviceId             String
+  clientId              String
+  providerId            String
+  status                BookingStatus    @default(PENDING)
+  initiatedBy           BookingInitiator @default(CLIENT)
+  totalAmount           Decimal          @db.Decimal(14, 2)
+  platformFee           Decimal          @db.Decimal(14, 2)
+  currency              CurrencyCode     @default(NGN)
+  description           String
+  proposalMessage       String?
+  jobRequestId          String?
+  startDate             DateTime
+  completionDate        DateTime?
+  cancelledAt           DateTime?
+  cancelledReason       String?
+  completionRequestedAt DateTime?
+  disputedAt            DateTime?
+  disputeReason         String?
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
 
   service       Service        @relation(fields: [serviceId], references: [id])
   client        User           @relation("ClientBookings", fields: [clientId], references: [id])
   provider      User           @relation("ProviderBookings", fields: [providerId], references: [id])
-  jobRequest    JobRequest?    @relation(fields: [jobRequestId], references: [id], onDelete: SetNull)
+  jobRequest    JobRequest?    @relation(fields: [jobRequestId], references: [id], onDelete: Restrict)
   conversations Conversation[]
   messages      Message[]
+  review        Review?
 
+  @@unique([jobRequestId], map: "Booking_one_active_per_job", where: raw("status = ANY (ARRAY['ACCEPTED'::\"BookingStatus\", 'IN_PROGRESS'::\"BookingStatus\", 'COMPLETED_PENDING_CONFIRMATION'::\"BookingStatus\", 'DISPUTED'::\"BookingStatus\", 'COMPLETED'::\"BookingStatus\"])"))
+  @@unique([jobRequestId, providerId], map: "Booking_one_open_proposal", where: raw("status = 'PROPOSAL_SENT'::\"BookingStatus\""))
+  @@unique([clientId, serviceId], map: "Booking_one_open_direct_hire", where: raw("\"initiatedBy\" = 'CLIENT'::\"BookingInitiator\" AND status = ANY (ARRAY['PENDING'::\"BookingStatus\", 'ACCEPTED'::\"BookingStatus\", 'IN_PROGRESS'::\"BookingStatus\", 'COMPLETED_PENDING_CONFIRMATION'::\"BookingStatus\", 'DISPUTED'::\"BookingStatus\"])"))
   @@index([clientId])
   @@index([providerId])
   @@index([status])
   @@index([jobRequestId])
   @@index([createdAt])
+  @@index([status, completionRequestedAt])
 }
 
 model AuditLog {
@@ -224,20 +253,42 @@ model AuditLog {
 }
 
 model Notification {
-  id        String           @id @default(cuid())
-  userId    String
-  type      NotificationType
-  title     String
-  body      String
-  isRead    Boolean          @default(false)
-  actionUrl String?
-  metadata  Json?
-  createdAt DateTime         @default(now())
+  id          String           @id @default(cuid())
+  userId      String
+  type        NotificationType
+  title       String
+  body        String
+  isRead      Boolean          @default(false)
+  actionUrl   String?
+  metadata    Json?
+  dedupeKey   String?          @unique
+  emailedAt   DateTime?
+  /// Hidden rather than deleted, so its dedupeKey still prevents a repeat.
+  dismissedAt DateTime?
+  createdAt   DateTime         @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
   @@index([isRead])
+}
+
+/// The database also requires rating to be between 1 and 5 (see the add_reviews migration).
+model Review {
+  id         String   @id @default(cuid())
+  bookingId  String   @unique
+  clientId   String
+  providerId String
+  rating     Int
+  comment    String?
+  createdAt  DateTime @default(now())
+
+  booking  Booking @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  client   User    @relation("ReviewsWritten", fields: [clientId], references: [id], onDelete: Restrict)
+  provider User    @relation("ReviewsReceived", fields: [providerId], references: [id], onDelete: Restrict)
+
+  @@index([providerId, createdAt])
+  @@index([clientId])
 }
 
 model JobRequest {
@@ -263,8 +314,11 @@ model JobRequest {
   @@index([category])
 }
 
+/// One conversation per client and provider. Both are only empty on rows older than the add_messaging migration.
 model Conversation {
   id            String   @id @default(cuid())
+  clientId      String?
+  providerId    String?
   participants  String[]
   bookingId     String?
   jobRequestId  String?
@@ -274,10 +328,14 @@ model Conversation {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
+  client     User?       @relation("ClientConversations", fields: [clientId], references: [id], onDelete: Restrict)
+  provider   User?       @relation("ProviderConversations", fields: [providerId], references: [id], onDelete: Restrict)
   booking    Booking?    @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   jobRequest JobRequest? @relation(fields: [jobRequestId], references: [id], onDelete: Cascade)
   messages   Message[]
 
+  @@unique([clientId, providerId])
+  @@index([providerId])
   @@index([bookingId])
   @@index([jobRequestId])
   @@index([lastMessageAt])
@@ -299,8 +357,9 @@ model Message {
   booking      Booking?     @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   sender       User         @relation("SentMessages", fields: [senderId], references: [id])
   receiver     User         @relation("ReceivedMessages", fields: [receiverId], references: [id])
+  file         StoredFile?
 
-  @@index([conversationId])
+  @@index([conversationId, createdAt])
   @@index([bookingId])
   @@index([senderId])
   @@index([receiverId])
@@ -353,6 +412,62 @@ model PromotionEvent {
   @@index([providerId])
   @@index([serviceId])
   @@index([occurredAt])
+}
+
+model StoredFile {
+  id          String      @id @default(cuid())
+  ownerId     String
+  purpose     FilePurpose
+  status      FileStatus  @default(PENDING)
+  storageKey  String      @unique
+  contentType String
+  byteSize    Int
+  messageId   String?     @unique
+  createdAt   DateTime    @default(now())
+
+  owner          User            @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  message        Message?        @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  portfolioImage PortfolioImage?
+
+  @@index([ownerId, createdAt])
+}
+
+model PortfolioProject {
+  id          String    @id @default(cuid())
+  providerId  String
+  title       String
+  description String
+  category    String?
+  location    String?
+  completedOn DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  provider User             @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  images   PortfolioImage[]
+
+  @@index([providerId, createdAt])
+}
+
+model PortfolioImage {
+  id        String  @id @default(cuid())
+  projectId String
+  fileId    String  @unique
+  altText   String?
+  sortOrder Int     @default(0)
+
+  project PortfolioProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  file    StoredFile       @relation(fields: [fileId], references: [id], onDelete: Restrict)
+
+  @@index([projectId, sortOrder])
+}
+
+model RateLimit {
+  key     String   @id
+  count   Int
+  resetAt DateTime
+
+  @@index([resetAt])
 }
 
 model Waitlist {

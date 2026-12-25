@@ -8,17 +8,17 @@ import { useRouter } from 'next/navigation';
 import { useTheme, useThemeSync } from '@/src/hooks/useTheme';
 import { useCurrencySync } from '@/src/hooks/useCurrency';
 import { useAuthStore } from '@/src/stores/auth-store';
-import { cn, initials } from '@/src/lib/utils';
-import type { Notification, SessionUser } from '@/src/lib/types';
+import { cn, roleLabel } from '@/src/lib/utils';
+import Avatar from './shared/avatar';
+import type { SessionUser } from '@/src/lib/types';
 import NotificationPanel from './notifications/notification-panel';
 import { DropdownPanel, DropdownSection } from '@/src/components/ui/dropdown-panel';
 
 interface DashboardNavbarProps {
   user: SessionUser;
-  notifications: Notification[];
 }
 
-export default function DashboardNavbar({ user, notifications }: DashboardNavbarProps) {
+export default function DashboardNavbar({ user }: DashboardNavbarProps) {
   const router = useRouter();
   const logout = useAuthStore((s) => s.logout);
   const { theme, toggle } = useTheme();
@@ -67,7 +67,7 @@ export default function DashboardNavbar({ user, notifications }: DashboardNavbar
         </button>
 
         {/* Notifications */}
-        <NotificationPanel notifications={notifications} />
+        <NotificationPanel />
 
         {/* User menu */}
         <div ref={menuRef} className="relative">
@@ -75,9 +75,11 @@ export default function DashboardNavbar({ user, notifications }: DashboardNavbar
             onClick={() => setMenuOpen((v) => !v)}
             className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-[var(--dash-bg)] transition-colors"
           >
-            <div className="w-7 h-7 rounded-full bg-orange-100 dark:bg-orange-950/40 flex items-center justify-center text-xs font-bold text-orange-600 shrink-0">
-              {initials(user.name)}
-            </div>
+            <Avatar
+              name={user.name}
+              src={user.avatar}
+              className="w-7 h-7 rounded-full bg-orange-100 dark:bg-orange-950/40 flex items-center justify-center text-xs font-bold text-orange-600 shrink-0"
+            />
             <span className="text-sm font-medium text-[var(--dash-text)] hidden sm:block">
               {user.name.split(' ')[0]}
             </span>
@@ -103,7 +105,7 @@ export default function DashboardNavbar({ user, notifications }: DashboardNavbar
                       : 'bg-green-50 text-green-700 dark:bg-green-950/40'
                   )}
                 >
-                  {user.role === 'PROVIDER' ? 'Provider' : 'Client'}
+                  {roleLabel(user.role)}
                 </span>
               </DropdownSection>
 

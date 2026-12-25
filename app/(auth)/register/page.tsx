@@ -1,10 +1,17 @@
 import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
+import { getCurrentUser } from '@/src/lib/auth/auth';
 import RegisterForm from './register-form';
 import Link from 'next/link';
 
+export const dynamic = 'force-dynamic';
+
 export const metadata: Metadata = { title: 'Create Account' };
 
-export default function RegisterPage() {
+export default async function RegisterPage() {
+  const user = await getCurrentUser().catch(() => null);
+  if (user) redirect('/dashboard');
+
   return (
     <div className="w-full max-w-md">
       <div className="text-center mb-8">

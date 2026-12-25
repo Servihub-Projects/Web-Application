@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
-import { getSession } from '@/src/lib/auth/session';
+import { getCurrentUser } from '@/src/lib/auth/auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
-  const user = await getSession();
+  const user = await getCurrentUser();
   return NextResponse.json({ user });
 }

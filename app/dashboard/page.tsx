@@ -9,13 +9,14 @@ import {
   formatDate,
   bookingStatusLabel,
   bookingStatusColor,
-  initials,
 } from '@/src/lib/utils';
 import Link from 'next/link';
+import Avatar from '@/src/components/dashboard/shared/avatar';
 
 export default async function DashboardPage() {
   const user = await getCurrentUser();
   if (!user) redirect('/login');
+  if (user.role === 'ADMIN') redirect('/dashboard/disputes');
 
   const [metrics, bookings] = await Promise.all([
     getDashboardMetrics(user.id, user.role),
@@ -92,7 +93,7 @@ export default async function DashboardPage() {
               />
               <MetricCard
                 label="Completion Rate"
-                value={`${metrics.completionRate ?? 0}%`}
+                value={metrics.completionRate === undefined ? '—' : `${metrics.completionRate}%`}
                 icon={TrendingUp}
                 accent="blue"
               />
@@ -127,36 +128,39 @@ export default async function DashboardPage() {
               </div>
             ) : (
               <div className="divide-y divide-[var(--dash-border)]">
-                {recentBookings.map((booking) => (
-                  <div key={booking.id} className="flex items-center gap-4 px-5 py-3.5 hover:bg-[var(--dash-bg)] transition-colors">
-                    <div className="w-9 h-9 rounded-full bg-orange-50 dark:bg-orange-950/30 flex items-center justify-center text-xs font-bold text-orange-600 flex-shrink-0">
-                      {isClient
-                        ? initials(booking.provider?.name ?? 'P')
-                        : initials(booking.client?.name ?? 'C')}
+                {recentBookings.map((booking) => {
+                  const person = isClient ? booking.provider : booking.client;
+                  return (
+                    <div key={booking.id} className="flex items-center gap-4 px-5 py-3.5 hover:bg-[var(--dash-bg)] transition-colors">
+                      <Avatar
+                        name={person?.name ?? ''}
+                        src={person?.avatar}
+                        className="w-9 h-9 rounded-full bg-orange-50 dark:bg-orange-950/30 flex items-center justify-center text-xs font-bold text-orange-600 flex-shrink-0"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-[var(--dash-text)] truncate">
+                          {booking.service.title}
+                        </p>
+                        <p className="text-xs text-[var(--dash-text-muted)] mt-0.5">
+                          {person?.name} · {formatDate(booking.createdAt)}
+                        </p>
+                      </div>
+                      <div className="text-right flex-shrink-0">
+                        <span
+                          className={cn(
+                            'inline-block text-xs font-medium px-2 py-0.5 rounded-full border',
+                            bookingStatusColor(booking.status)
+                          )}
+                        >
+                          {bookingStatusLabel(booking.status)}
+                        </span>
+                        <p className="text-xs font-semibold text-[var(--dash-text)] mt-1">
+                          {formatPrice(booking.totalAmount, user.preferredCurrency)}
+                        </p>
+                      </div>
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-[var(--dash-text)] truncate">
-                        {booking.service.title}
-                      </p>
-                      <p className="text-xs text-[var(--dash-text-muted)] mt-0.5">
-                        {isClient ? booking.provider?.name : booking.client?.name} · {formatDate(booking.createdAt)}
-                      </p>
-                    </div>
-                    <div className="text-right flex-shrink-0">
-                      <span
-                        className={cn(
-                          'inline-block text-xs font-medium px-2 py-0.5 rounded-full border',
-                          bookingStatusColor(booking.status)
-                        )}
-                      >
-                        {bookingStatusLabel(booking.status)}
-                      </span>
-                      <p className="text-xs font-semibold text-[var(--dash-text)] mt-1">
-                        {formatPrice(booking.totalAmount, user.preferredCurrency)}
-                      </p>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
         </div>

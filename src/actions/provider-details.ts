@@ -3,16 +3,14 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { getCurrentUser } from '@/src/lib/auth/auth';
-import { SESSION_COOKIE_NAME, setSession } from '@/src/lib/auth/session';
-import { MOCK_SERVICES, MOCK_USERS } from '@/src/lib/constants/mockData';
+import { updateSession } from '@/src/lib/auth/session';
+import { koboToDecimal, nairaSchema } from '@/src/lib/money';
+import { prisma } from '@/src/lib/prisma';
 import {
+  BIO_MAX_LENGTH,
   PRICE_TYPES,
   SERVICE_CATEGORIES,
 } from '@/src/lib/provider-details';
-import type { ServiceCategory } from '@/src/lib/types';
-import { redirect } from 'next/navigation';
-import { cookies } from 'next/headers';
-import { parseSessionTokenEdge } from '../lib/auth/session-token-edge';
 
 export type ProviderDetailsActionResult = { error: string } | { success: true };
 
@@ -23,24 +21,18 @@ const numberFromForm = (value: unknown) => {
 };
 
 const providerDetailsSchema = z.object({
-  bio: z.string().trim().min(30, 'Professional description must be at least 30 characters.').max(700),
+  bio: z.string().trim().min(30, 'Professional description must be at least 30 characters.').max(BIO_MAX_LENGTH),
   yearsOfExperience: z.preprocess(
     numberFromForm,
     z.number().int().min(0, 'Years of experience cannot be negative.').max(60)
   ),
-  hourlyRate: z.preprocess(
-    numberFromForm,
-    z.number().min(1, 'Enter your usual hourly rate.').max(100_000_000)
-  ),
+  hourlyRate: nairaSchema(100, 'Enter your usual hourly rate.'),
   skills: z.array(z.string().trim().min(1)).min(1, 'Select at least one service offered.').max(12),
   location: z.string().trim().min(1, 'Select your work location.').max(80),
   serviceTitles: z.array(z.string().trim().min(5).max(100)).min(1, 'Select at least one service title.').max(8),
   serviceDescription: z.string().trim().min(20, 'Service description must be at least 20 characters.').max(1000),
   category: z.enum(SERVICE_CATEGORIES),
-  price: z.preprocess(
-    numberFromForm,
-    z.number().min(1, 'Enter a starting price.').max(1_000_000_000)
-  ),
+  price: nairaSchema(100, 'Enter a starting price.'),
   priceType: z.enum(PRICE_TYPES.map((item) => item.value) as ['FIXED', 'HOURLY']),
   deliveryTime: z.preprocess(
     numberFromForm,
@@ -67,14 +59,11 @@ function getFormList(formData: FormData, name: string): string[] {
   return values;
 }
 
-async function persistProviderDetailsToDatabase(
+async function persistProviderDetails(
   providerId: string,
   data: ProviderDetailsData,
   tags: string[]
 ): Promise<boolean> {
-  if (!process.env.DATABASE_URL) return false;
-
-  const { prisma } = await import('@/src/lib/prisma');
   const provider = await prisma.user.findUnique({
     where: { id: providerId },
     select: { id: true },
@@ -88,7 +77,7 @@ async function persistProviderDetailsToDatabase(
       data: {
         bio: data.bio,
         yearsOfExperience: data.yearsOfExperience,
-        hourlyRate: data.hourlyRate,
+        hourlyRate: koboToDecimal(data.hourlyRate),
         skills: data.skills,
         location: data.location,
         providerDetailsCompleted: true,
@@ -104,7 +93,7 @@ async function persistProviderDetailsToDatabase(
     const serviceData = {
       description: data.serviceDescription,
       category: data.category,
-      price: data.price,
+      price: koboToDecimal(data.price),
       priceType: data.priceType,
       deliveryTime: data.deliveryTime,
       tags,
@@ -147,61 +136,6 @@ async function persistProviderDetailsToDatabase(
   return true;
 }
 
-function persistProviderDetailsToMock(
-  providerId: string,
-  data: ProviderDetailsData,
-  tags: string[]
-) {
-  const mockUser = MOCK_USERS.find((item) => item.id === providerId);
-  if (mockUser) {
-    mockUser.bio = data.bio;
-    mockUser.yearsOfExperience = data.yearsOfExperience;
-    mockUser.hourlyRate = data.hourlyRate;
-    mockUser.skills = data.skills;
-    mockUser.location = data.location;
-    mockUser.providerDetailsCompleted = true;
-  }
-
-  for (const service of MOCK_SERVICES.filter((item) => item.providerId === providerId)) {
-    service.isActive = data.serviceTitles.some(
-      (title) => title.toLowerCase() === service.title.toLowerCase()
-    );
-  }
-
-  data.serviceTitles.forEach((title, index) => {
-    const existingService = MOCK_SERVICES.find(
-      (item) => item.providerId === providerId && item.title.toLowerCase() === title.toLowerCase()
-    );
-
-    if (existingService) {
-      existingService.description = data.serviceDescription;
-      existingService.category = data.category as ServiceCategory;
-      existingService.price = data.price;
-      existingService.priceType = data.priceType;
-      existingService.deliveryTime = data.deliveryTime;
-      existingService.tags = tags;
-      existingService.isActive = true;
-      return;
-    }
-
-    MOCK_SERVICES.push({
-      id: `svc_${Date.now()}_${index}`,
-      providerId,
-      title,
-      description: data.serviceDescription,
-      category: data.category as ServiceCategory,
-      price: data.price,
-      priceType: data.priceType,
-      rating: 0,
-      reviewCount: 0,
-      deliveryTime: data.deliveryTime,
-      tags,
-      isActive: true,
-      createdAt: new Date().toISOString(),
-    });
-  });
-}
-
 export async function updateProviderDetailsAction(
   formData: FormData
 ): Promise<ProviderDetailsActionResult> {
@@ -229,26 +163,13 @@ export async function updateProviderDetailsAction(
   const tags = data.tags.length > 0 ? data.tags : data.skills;
   if (tags.length === 0) return { error: 'Add at least one search tag.' };
   try {
-    const savedToDatabase = await persistProviderDetailsToDatabase(user.id, data, tags);
-    if (!savedToDatabase) {
-      persistProviderDetailsToMock(user.id, data, tags);
-    }
+    const saved = await persistProviderDetails(user.id, data, tags);
+    if (!saved) return { error: 'User not found.' };
   } catch {
     return { error: 'We could not save your provider details. Please try again.' };
   }
 
-  const store = await cookies();
-  const raw = store.get(SESSION_COOKIE_NAME)?.value;
-  const freshUser = raw ? await parseSessionTokenEdge(raw) : user;
-  await setSession({
-    ...freshUser,
-    bio: data.bio,
-    yearsOfExperience: data.yearsOfExperience,
-    hourlyRate: data.hourlyRate,
-    skills: data.skills,
-    location: data.location,
-    providerDetailsCompleted: true,
-  });
+  await updateSession({ providerDetailsCompleted: true });
 
   revalidatePath('/dashboard', 'layout');
   revalidatePath('/dashboard/discover');

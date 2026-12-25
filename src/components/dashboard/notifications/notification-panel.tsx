@@ -13,26 +13,27 @@ import {
   X,
 } from 'lucide-react';
 import { cn, timeAgo } from '@/src/lib/utils';
-import type { Notification, NotificationType } from '@/src/lib/types';
+import { useNotificationList } from '@/src/hooks/useNotificationList';
+import type { NotificationType } from '@/src/lib/types';
+import { useInbox } from '../inbox-provider';
 import { DropdownPanel, DropdownScrollArea, DropdownSection } from '@/src/components/ui/dropdown-panel';
-
-interface NotificationPanelProps {
-  notifications: Notification[];
-}
 
 const typeConfig: Record<NotificationType, { icon: typeof Bell; color: string }> = {
   BOOKING_REQUEST:  { icon: BriefcaseBusiness, color: 'text-blue-500 bg-blue-50 dark:bg-blue-950/30' },
   BOOKING_ACCEPTED: { icon: CheckCircle2,      color: 'text-green-600 bg-green-50 dark:bg-green-950/30' },
   BOOKING_DECLINED: { icon: XCircle,           color: 'text-red-500 bg-red-50 dark:bg-red-950/30' },
   BOOKING_COMPLETED:{ icon: CheckCircle2,      color: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30' },
+  BOOKING_UPDATE:   { icon: CheckCircle2,      color: 'text-blue-600 bg-blue-50 dark:bg-blue-950/30' },
+  BOOKING_DISPUTED: { icon: XCircle,           color: 'text-rose-600 bg-rose-50 dark:bg-rose-950/30' },
   NEW_MESSAGE:      { icon: MessageSquare,     color: 'text-orange-500 bg-orange-50 dark:bg-orange-950/30' },
   JOB_REVIEW:       { icon: Star,              color: 'text-amber-500 bg-amber-50 dark:bg-amber-950/30' },
   SYSTEM:           { icon: Info,              color: 'text-gray-500 bg-gray-100 dark:bg-gray-800' },
 };
 
-export default function NotificationPanel({ notifications }: NotificationPanelProps) {
+export default function NotificationPanel() {
   const [open, setOpen] = useState(false);
-  const [items, setItems] = useState(notifications);
+  const { inbox } = useInbox();
+  const { items, markRead, markAllRead, dismiss } = useNotificationList(inbox.notifications);
   const panelRef = useRef<HTMLDivElement>(null);
 
   const unread = items.filter((n) => !n.isRead).length;
@@ -46,14 +47,6 @@ export default function NotificationPanel({ notifications }: NotificationPanelPr
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
-
-  function markAllRead() {
-    setItems((prev) => prev.map((n) => ({ ...n, isRead: true })));
-  }
-
-  function dismiss(id: string) {
-    setItems((prev) => prev.filter((n) => n.id !== id));
-  }
 
   return (
     <div ref={panelRef} className="relative">
@@ -120,9 +113,7 @@ export default function NotificationPanel({ notifications }: NotificationPanelPr
                         <Link
                           href={notif.actionUrl}
                           onClick={() => {
-                            setItems((prev) =>
-                              prev.map((n) => n.id === notif.id ? { ...n, isRead: true } : n)
-                            );
+                            markRead(notif.id);
                             setOpen(false);
                           }}
                           className="block"
@@ -151,7 +142,7 @@ export default function NotificationPanel({ notifications }: NotificationPanelPr
 
                     <button
                       onClick={() => dismiss(notif.id)}
-                      className="flex-shrink-0 p-0.5 rounded text-[var(--dash-text-muted)] hover:text-[var(--dash-text)] opacity-0 group-hover:opacity-100 transition-opacity"
+                      className="flex-shrink-0 p-0.5 rounded text-[var(--dash-text-muted)] hover:text-[var(--dash-text)] transition-opacity focus-visible:opacity-100 lg:opacity-0 lg:group-hover:opacity-100"
                       aria-label="Dismiss"
                     >
                       <X size={12} />

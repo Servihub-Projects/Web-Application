@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { BadgeCheck, BriefcaseBusiness } from 'lucide-react';
 import { getCurrentUser } from '@/src/lib/auth/auth';
+import { getSession } from '@/src/lib/auth/session';
 import {
   getProviderDetailsDefaults,
   getProviderDetailsOptions,
@@ -16,6 +17,10 @@ export default async function AddProviderDetailsPage() {
   const user = await getCurrentUser();
   if (!user) redirect('/login?from=/dashboard/add-details');
   if (user.role !== 'PROVIDER') redirect('/dashboard');
+
+  // Setup was finished on another device, so this device's cookie would keep sending them back here.
+  const session = await getSession();
+  if (user.providerDetailsCompleted && !session?.providerDetailsCompleted) redirect('/api/auth/refresh');
 
   const [defaults, options] = await Promise.all([
     getProviderDetailsDefaults(user),
@@ -64,7 +69,6 @@ export default async function AddProviderDetailsPage() {
         <AddProviderDetailsForm
           defaults={defaults}
           options={options}
-          currencyCode={user.preferredCurrency}
           isCompleted={isCompleted}
         />
       </div>

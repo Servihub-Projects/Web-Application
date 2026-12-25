@@ -24,7 +24,7 @@ export async function POST(request: Request) {
 
   const result = await login(parsed.data.email, parsed.data.password);
   if (!result.success) {
-    return NextResponse.json({ error: result.error }, { status: 401 });
+    return NextResponse.json({ error: result.error }, { status: result.rateLimited ? 429 : 401 });
   }
 
   return NextResponse.json({ user: result.user });

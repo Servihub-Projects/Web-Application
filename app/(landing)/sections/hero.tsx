@@ -101,7 +101,7 @@ function ProviderCardVisual() {
       <div className="relative bg-white rounded-2xl border border-slate-100 shadow-xl p-5">
         {/* Header */}
         <div className="flex items-center justify-between mb-4">
-          <span className="text-xs text-slate-400">Top rated in Lagos</span>
+          <span className="text-xs text-slate-400">Example profile</span>
           <span className="flex items-center gap-1.5 text-[10px] font-semibold bg-green-50 text-green-700 border border-green-100 px-2.5 py-1 rounded-full">
             <span className="w-1.5 h-1.5 rounded-full bg-green-500" />
             Available now
@@ -118,7 +118,7 @@ function ProviderCardVisual() {
               <p className="font-bold text-slate-900 text-sm">Victor Adeyemi</p>
               <BadgeCheck size={14} className="text-blue-500" />
             </div>
-            <p className="text-xs text-slate-500">Master Electrician · NERC Certified</p>
+            <p className="text-xs text-slate-500">Electrician</p>
           </div>
         </div>
 
@@ -129,8 +129,7 @@ function ProviderCardVisual() {
               <Star key={i} size={12} className="text-orange-400 fill-orange-400" />
             ))}
           </div>
-          <span className="text-sm font-semibold text-slate-700">4.92</span>
-          <span className="text-xs text-slate-400">· 94 reviews</span>
+          <span className="text-xs text-slate-400">Reviews from completed jobs</span>
         </div>
 
         {/* Stats grid */}
@@ -160,7 +159,7 @@ function ProviderCardVisual() {
           fallback="/login"
           className="block w-full text-center py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-sm font-semibold transition-colors"
         >
-          Book Victor →
+          Find a provider →
         </ProtectedNavButton>
       </div>
 

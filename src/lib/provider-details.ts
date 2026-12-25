@@ -1,5 +1,9 @@
 import type { ServiceCategory } from '@/src/lib/types';
 
+export const BIO_MAX_LENGTH = 700;
+export const MAX_PORTFOLIO_PROJECTS = 20;
+export const MAX_PROJECT_IMAGES = 8;
+
 export const SERVICE_CATEGORIES = [
   'Electrical',
   'Plumbing',
@@ -14,6 +18,61 @@ export const SERVICE_CATEGORIES = [
   'Roofing',
   'Tiling',
 ] as const satisfies readonly ServiceCategory[];
+
+export const SUGGESTED_SERVICE_TITLES = [
+  'House Wiring & Rewiring',
+  'Electrical Repairs',
+  'Solar Panel Installation',
+  'Plumbing Repairs',
+  'Bathroom & Toilet Fitting',
+  'Borehole Drilling & Pump Installation',
+  'Custom Wardrobes & Cabinets',
+  'Furniture Making & Repairs',
+  'Interior Painting',
+  'Exterior Painting',
+  'Building & Block Work',
+  'Fence Construction',
+  'Interior Design',
+  'Design Consultation',
+  'Garden Landscaping',
+  'Lawn & Garden Maintenance',
+  'Home Cleaning',
+  'Office Cleaning',
+  'CCTV Installation',
+  'Security Alarm Installation',
+  'AC Installation',
+  'AC Repairs & Servicing',
+  'Roof Installation',
+  'Roof Leak Repairs',
+  'Floor & Wall Tiling',
+] as const;
+
+export const SUGGESTED_SERVICE_TAGS = [
+  'Wiring',
+  'Solar',
+  'Generator',
+  'Pipe Fitting',
+  'Drainage',
+  'Borehole',
+  'Furniture',
+  'Wardrobes',
+  'Kitchen Cabinets',
+  'Wall Painting',
+  'Waterproofing',
+  'Block Laying',
+  'Plastering',
+  'Space Planning',
+  'Lighting',
+  'Gardening',
+  'Deep Cleaning',
+  'CCTV',
+  'AC Servicing',
+  'Roof Repairs',
+  'Floor Tiles',
+  'Residential',
+  'Commercial',
+  'Emergency Repairs',
+] as const;
 
 export const PRICE_TYPES = [
   { value: 'FIXED', label: 'Fixed price' },
